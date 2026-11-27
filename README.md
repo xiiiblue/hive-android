@@ -49,4 +49,4 @@ TMPDIR=/tmp xcodebuild -project ios/HiveMobile.xcodeproj -scheme HiveMobile \
 
 ## 许可
 
-HiveMobile源码采用[MIT许可证](LICENSE)。Gradle Wrapper采用[Apache 2.0许可证](android/gradle/wrapper/LICENSE)。
+HiveMobile源码采用[MIT许可证](LICENSE)。应用图标沿用HiveOS手机工作台的蜂巢图标。Gradle Wrapper采用[Apache 2.0许可证](android/gradle/wrapper/LICENSE)。
