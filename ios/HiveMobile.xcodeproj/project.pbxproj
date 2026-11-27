@@ -1,0 +1,121 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        100000000000000000000081 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        100000000000000000000082 = { isa = PBXBuildFile; fileRef = 100000000000000000000081; };
+        100000000000000000000083 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000082); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000060 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvironmentTests.swift; sourceTree = "<group>"; };
+        100000000000000000000061 = { isa = PBXBuildFile; fileRef = 100000000000000000000060; };
+        100000000000000000000062 = { isa = PBXGroup; children = (100000000000000000000060); path = HiveMobileUITests; sourceTree = "<group>"; };
+        100000000000000000000063 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HiveMobileUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        100000000000000000000064 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000061); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000065 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 100000000000000000000066;
+            buildPhases = (100000000000000000000064);
+            buildRules = ();
+            dependencies = (100000000000000000000069);
+            name = HiveMobileUITests;
+            productName = HiveMobileUITests;
+            productReference = 100000000000000000000063;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        100000000000000000000066 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000067,100000000000000000000068); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000067 = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.xiiiblue.hivemobile.tests; PRODUCT_NAME = HiveMobileUITests; SWIFT_VERSION = 5.0; TEST_TARGET_NAME = HiveMobile; }; name = Debug; };
+        100000000000000000000068 = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.xiiiblue.hivemobile.tests; PRODUCT_NAME = HiveMobileUITests; SWIFT_VERSION = 5.0; TEST_TARGET_NAME = HiveMobile; }; name = Release; };
+        100000000000000000000069 = { isa = PBXTargetDependency; target = 100000000000000000000031; targetProxy = 100000000000000000000070; };
+        100000000000000000000070 = { isa = PBXContainerItemProxy; containerPortal = 100000000000000000000032; proxyType = 1; remoteGlobalIDString = 100000000000000000000031; remoteInfo = HiveMobile; };
+        100000000000000000000001 = { isa = PBXBuildFile; fileRef = 100000000000000000000011; };
+        100000000000000000000002 = { isa = PBXBuildFile; fileRef = 100000000000000000000012; };
+        100000000000000000000003 = { isa = PBXBuildFile; fileRef = 100000000000000000000013; };
+        100000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiveMobileApp.swift; sourceTree = "<group>"; };
+        100000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connections.swift; sourceTree = "<group>"; };
+        100000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workbench.swift; sourceTree = "<group>"; };
+        100000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        100000000000000000000015 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Debug.plist"; sourceTree = "<group>"; };
+        100000000000000000000016 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = HiveMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        100000000000000000000020 = { isa = PBXGroup; children = (100000000000000000000021,100000000000000000000062,100000000000000000000022); sourceTree = "<group>"; };
+        100000000000000000000021 = {
+            isa = PBXGroup;
+            children = (100000000000000000000011,100000000000000000000012,100000000000000000000013,100000000000000000000014,100000000000000000000015,100000000000000000000081);
+            path = HiveMobile;
+            sourceTree = "<group>";
+        };
+        100000000000000000000022 = { isa = PBXGroup; children = (100000000000000000000016,100000000000000000000063); name = Products; sourceTree = "<group>"; };
+        100000000000000000000030 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (100000000000000000000001,100000000000000000000002,100000000000000000000003);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        100000000000000000000031 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 100000000000000000000042;
+            buildPhases = (100000000000000000000030,100000000000000000000083);
+            buildRules = ();
+            dependencies = ();
+            name = HiveMobile;
+            productName = HiveMobile;
+            productReference = 100000000000000000000016;
+            productType = "com.apple.product-type.application";
+        };
+        100000000000000000000032 = {
+            isa = PBXProject;
+            attributes = { LastUpgradeCheck = 2600; };
+            buildConfigurationList = 100000000000000000000041;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = "zh-Hans";
+            hasScannedForEncodings = 0;
+            knownRegions = ("zh-Hans", Base);
+            mainGroup = 100000000000000000000020;
+            productRefGroup = 100000000000000000000022;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (100000000000000000000031,100000000000000000000065);
+        };
+        100000000000000000000041 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000051,100000000000000000000052); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000042 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000053,100000000000000000000054); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000051 = { isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; }; name = Debug; };
+        100000000000000000000052 = { isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; }; name = Release; };
+        100000000000000000000053 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = "HiveMobile/Info-Debug.plist";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = io.github.xiiiblue.hivemobile.qa;
+                PRODUCT_NAME = HiveMobile;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Debug;
+        };
+        100000000000000000000054 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = HiveMobile/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = io.github.xiiiblue.hivemobile;
+                PRODUCT_NAME = HiveMobile;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Release;
+        };
+    };
+    rootObject = 100000000000000000000032;
+}
