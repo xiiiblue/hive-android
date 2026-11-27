@@ -57,6 +57,25 @@ def add(name, address):
     tap("保存并连接")
 
 
+def assert_workbench_has_no_environment_bar():
+    nodes = screen().iter("node")
+    assert not any(
+        node.get("text") == "切换环境" or node.get("text", "").startswith("服务器 ·")
+        for node in nodes
+    ), "The environment controls are visible outside the personal page"
+
+
+def environment_sheet():
+    tap("Personal")
+    tap("服务器 ·", partial=True)
+    wait_for("切换环境")
+
+
+def manage_environments():
+    environment_sheet()
+    tap("管理服务器")
+
+
 def restart():
     command("shell", "am", "force-stop", package)
     command("shell", "am", "start", "-n", f"{package}/io.github.xiiiblue.hivemobile.MainActivity")
@@ -65,16 +84,22 @@ def restart():
 restart()
 add("Alpha", base + "/alpha")
 wait_for("Session none")
+assert_workbench_has_no_environment_bar()
+tap("Personal")
+wait_for("服务器 · Alpha")
+tap("Chat")
+assert_workbench_has_no_environment_bar()
 tap("Sign in alpha")
 wait_for("Session alpha")
-tap("切换环境")
+manage_environments()
 add("Beta", base + "/beta/m/")
 wait_for("Session none")
 tap("Sign in beta")
 wait_for("Session beta")
-tap("切换环境")
-tap("连接")
+environment_sheet()
+tap("Alpha")
 wait_for("Session alpha")
+assert_workbench_has_no_environment_bar()
 restart()
 wait_for("Session alpha")
 tap("Download sample")
@@ -85,7 +110,7 @@ output = command("shell", "find", "/sdcard/Download", "-maxdepth", "1", "-name",
 assert output, "The system file picker did not save the file"
 saved = subprocess.check_output([adb, "-s", args.serial, "exec-out", "cat", output.splitlines()[-1]])
 assert saved == b"HiveMobile sample\n"
-tap("切换环境")
+manage_environments()
 tap("编辑")
 tap(base + "/alpha/m/")
 command("shell", "input", "keyevent", "KEYCODE_MOVE_END")
@@ -95,4 +120,11 @@ command("shell", "input", "text", base + "/gamma")
 tap("保存并连接")
 wait_for("Site gamma")
 wait_for("Session none")
-print("Passed: same-origin profile isolation, restart, blob download bytes, and address change.")
+manage_environments()
+add("Unavailable", base + "/missing")
+wait_for("工作台返回HTTP 404")
+tap("更换服务器")
+tap("Alpha")
+wait_for("Site gamma")
+assert_workbench_has_no_environment_bar()
+print("Passed: hidden workbench bar, personal route and sheet, connection recovery, session isolation and file download.")

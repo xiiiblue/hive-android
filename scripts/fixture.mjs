@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 
 const port = Number(process.env.HIVE_MOBILE_FIXTURE_PORT ?? 18765);
 const server = createServer((request, response) => {
-  const match = /^\/(alpha|beta|gamma)\/m\/$/.exec(request.url ?? '');
+  const match = /^\/(alpha|beta|gamma)\/m\/(?:me)?\/?$/.exec(request.url ?? '');
   if (!match) {
     response.writeHead(404).end('Page not found');
     return;
@@ -18,6 +18,8 @@ const server = createServer((request, response) => {
 <body><h1>Site ${site}</h1><p id="session"></p>
 <button type="button" id="login">Sign in ${site}</button>
 <button type="button" id="download">Download sample</button>
+<button type="button" id="profile">Personal</button>
+<button type="button" id="chat">Chat</button>
 <script>
   const site = ${JSON.stringify(site)};
   const show = () => { document.querySelector('#session').textContent = 'Session ' + (localStorage.getItem('session') || 'none'); };
@@ -30,6 +32,8 @@ const server = createServer((request, response) => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
+  document.querySelector('#profile').onclick = () => history.pushState(null, '', '/' + site + '/m/me');
+  document.querySelector('#chat').onclick = () => history.pushState(null, '', '/' + site + '/m/');
   show();
 </script></body></html>`);
 });

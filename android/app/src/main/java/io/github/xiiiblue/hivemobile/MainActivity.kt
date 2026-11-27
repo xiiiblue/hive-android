@@ -1,12 +1,21 @@
 package io.github.xiiiblue.hivemobile
 
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -32,6 +41,9 @@ import androidx.webkit.WebViewFeature
 import java.io.File
 import java.net.URI
 import org.json.JSONObject
+
+private const val SwitchEnvironmentAction = "io.github.xiiiblue.hivemobile.SWITCH_ENVIRONMENT"
+private const val SwitchEnvironmentShortcut = "switch-environment"
 
 class MainActivity : ComponentActivity() {
     private lateinit var connections: Connections
@@ -61,7 +73,29 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = back()
         })
-        connections.active?.let(::open) ?: environmentList()
+        registerEnvironmentShortcut()
+        if (intent.action == SwitchEnvironmentAction) environmentList()
+        else connections.active?.let(::open) ?: environmentList()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == SwitchEnvironmentAction) {
+            val current = connections.active
+            if (web != null && current != null) environmentSheet(current)
+            else environmentList()
+        }
+    }
+
+    private fun registerEnvironmentShortcut() {
+        val shortcuts = getSystemService(ShortcutManager::class.java) ?: return
+        if (shortcuts.dynamicShortcuts.any { it.id == SwitchEnvironmentShortcut }) return
+        val intent = Intent(this, MainActivity::class.java).setAction(SwitchEnvironmentAction)
+        shortcuts.addDynamicShortcuts(listOf(ShortcutInfo.Builder(this, SwitchEnvironmentShortcut)
+            .setShortLabel("切换环境")
+            .setIcon(Icon.createWithResource(this, R.drawable.hive_icon))
+            .setIntent(intent)
+            .build()))
     }
 
     private fun profilesAvailable() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -99,17 +133,18 @@ class MainActivity : ComponentActivity() {
         web = null
     }
 
-    private fun frame(title: String, action: Pair<String, () -> Unit>? = null) {
+    private fun frame(title: String? = null, action: Pair<String, () -> Unit>? = null) {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(surface)
-            val nav = LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(17), dp(5), dp(9), dp(5))
-                addView(label(title, 19), LinearLayout.LayoutParams(0, -2, 1f))
-                action?.let { (text, callback) -> addView(button(text, callback)) }
+            if (title != null) {
+                addView(LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(17), dp(5), dp(9), dp(5))
+                    addView(label(title, 19), LinearLayout.LayoutParams(0, -2, 1f))
+                    action?.let { (text, callback) -> addView(button(text, callback)) }
+                })
             }
-            addView(nav)
             setOnApplyWindowInsetsListener { view, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val margin = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
@@ -204,10 +239,43 @@ class MainActivity : ComponentActivity() {
             return
         }
         connections.choose(entry.id)
-        frame(entry.name, "切换环境" to ::environmentList)
-        val status = label("正在打开工作台…", 14).apply { setPadding(dp(16), dp(4), dp(16), dp(7)) }
-        page.addView(status)
+        frame()
         val view = WebView(this)
+        val status = label("", 17).apply { gravity = Gravity.CENTER }
+        val failure = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            visibility = View.GONE
+            addView(status)
+        }
+        failure.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+            addView(button("重试") {
+                failure.visibility = View.GONE
+                view.visibility = View.VISIBLE
+                view.loadUrl(entry.address)
+            })
+            addView(button("更换服务器") { environmentSheet(entry) })
+        })
+        val footer = LinearLayout(this).apply {
+            gravity = Gravity.END
+            setPadding(dp(16), dp(3), dp(16), dp(5))
+            visibility = View.GONE
+            addView(quietButton("服务器 · ${entry.name}") { environmentSheet(entry) }.apply {
+                contentDescription = "服务器 · ${entry.name}，切换环境"
+            })
+        }
+        fun updateFooter(url: String?) {
+            footer.visibility = if (failure.visibility == View.GONE && isPersonalPage(url, entry)) View.VISIBLE else View.GONE
+        }
+        fun showFailure(message: String) {
+            status.text = message
+            view.visibility = View.GONE
+            failure.visibility = View.VISIBLE
+            footer.visibility = View.GONE
+        }
         web = view
         WebViewCompat.setProfile(view, entry.id)
         view.settings.javaScriptEnabled = true
@@ -224,21 +292,23 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                status.visibility = View.VISIBLE
-                status.setOnClickListener(null)
-                status.text = uriHost(url) ?: "正在打开工作台…"
+                updateFooter(url)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                updateFooter(url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (!status.hasOnClickListeners()) status.visibility = View.GONE
+                updateFooter(view.url ?: url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) connectionError(status, "无法连接工作台，点此重试。", view, entry)
+                if (request.isForMainFrame) showFailure("无法连接工作台")
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) connectionError(status, "工作台返回HTTP ${response.statusCode}，点此重试。", view, entry)
+                if (request.isForMainFrame) showFailure("工作台返回HTTP ${response.statusCode}")
             }
         }
         view.webChromeClient = object : WebChromeClient() {
@@ -255,7 +325,56 @@ class MainActivity : ComponentActivity() {
             }
         }
         page.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(failure, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(footer, LinearLayout.LayoutParams(-1, -2))
         view.loadUrl(entry.address)
+    }
+
+    private fun isPersonalPage(value: String?, entry: Environment): Boolean {
+        val address = value?.let { runCatching { URI(it) }.getOrNull() } ?: return false
+        return "${address.scheme}://${address.rawAuthority}" == entry.origin &&
+            address.rawPath.orEmpty().trimEnd('/') == entry.mobilePath + "me"
+    }
+
+    private fun environmentSheet(current: Environment) {
+        val dialog = Dialog(this)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(20))
+            background = GradientDrawable().apply {
+                setColor(surface)
+                val radius = dp(24).toFloat()
+                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+            }
+            addView(label("切换环境", 20).apply {
+                setPadding(0, dp(3), 0, dp(12))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            val choices = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                connections.entries.forEach { entry ->
+                    val title = if (entry.id == current.id) "${entry.name} · 当前" else entry.name
+                    addView(quietButton(title) {
+                        dialog.dismiss()
+                        if (entry.id != current.id) open(entry)
+                    }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                        bottomMargin = dp(5)
+                    })
+                }
+            }
+            addView(ScrollView(context).apply { addView(choices) }, LinearLayout.LayoutParams(-1, dp((connections.entries.size * 53).coerceAtMost(212))))
+            addView(button("管理服务器") {
+                dialog.dismiss()
+                environmentList()
+            })
+        }
+        dialog.setContentView(sheet)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(-1, -2)
+            setGravity(Gravity.BOTTOM)
+        }
     }
 
     private fun installDownloads(view: WebView, entry: Environment) {
@@ -280,12 +399,6 @@ class MainActivity : ComponentActivity() {
         val script = assets.open("download.js").bufferedReader().use { it.readText() }
         val path = JSONObject.quote(entry.mobilePath)
         WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
-    }
-
-    private fun connectionError(status: TextView, text: String, view: WebView, entry: Environment) {
-        status.text = text
-        status.visibility = View.VISIBLE
-        status.setOnClickListener { view.loadUrl(entry.address) }
     }
 
     private fun saveDocument(file: File, name: String, mime: String) {
@@ -321,8 +434,25 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun uriHost(value: String?): String? = value?.let { runCatching { URI(it).host }.getOrNull() }
     private fun label(value: String, size: Int) = TextView(this).apply { text = value; textSize = size.toFloat(); setTextColor(inkColor) }
     private fun button(value: String, action: () -> Unit) = Button(this).apply { text = value; isAllCaps = false; setOnClickListener { action() } }
+    private fun quietButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title
+        textSize = 13f
+        isAllCaps = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(inkColor)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        setPadding(dp(16), 0, dp(16), 0)
+        stateListAnimator = null
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(Color.rgb(232, 237, 231))
+        }
+        background = RippleDrawable(ColorStateList.valueOf(Color.argb(30, 24, 38, 31)), shape, null)
+        setOnClickListener { action() }
+    }
     private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
 }
