@@ -259,22 +259,10 @@ class MainActivity : ComponentActivity() {
             })
             addView(button("更换服务器") { environmentSheet(entry) })
         })
-        val footer = LinearLayout(this).apply {
-            gravity = Gravity.END
-            setPadding(dp(16), dp(3), dp(16), dp(5))
-            visibility = View.GONE
-            addView(quietButton("服务器 · ${entry.name}") { environmentSheet(entry) }.apply {
-                contentDescription = "服务器 · ${entry.name}，切换环境"
-            })
-        }
-        fun updateFooter(url: String?) {
-            footer.visibility = if (failure.visibility == View.GONE && isPersonalPage(url, entry)) View.VISIBLE else View.GONE
-        }
         fun showFailure(message: String) {
             status.text = message
             view.visibility = View.GONE
             failure.visibility = View.VISIBLE
-            footer.visibility = View.GONE
         }
         web = view
         WebViewCompat.setProfile(view, entry.id)
@@ -289,18 +277,6 @@ class MainActivity : ComponentActivity() {
                 if (!request.isForMainFrame) return false
                 val uri = runCatching { URI(request.url.toString()) }.getOrNull()
                 return uri == null || !Addresses.allowed(uri)
-            }
-
-            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                updateFooter(url)
-            }
-
-            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                updateFooter(url)
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                updateFooter(view.url ?: url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -326,14 +302,7 @@ class MainActivity : ComponentActivity() {
         }
         page.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(failure, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(footer, LinearLayout.LayoutParams(-1, -2))
         view.loadUrl(entry.address)
-    }
-
-    private fun isPersonalPage(value: String?, entry: Environment): Boolean {
-        val address = value?.let { runCatching { URI(it) }.getOrNull() } ?: return false
-        return "${address.scheme}://${address.rawAuthority}" == entry.origin &&
-            address.rawPath.orEmpty().trimEnd('/') == entry.mobilePath + "me"
     }
 
     private fun environmentSheet(current: Environment) {

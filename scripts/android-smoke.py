@@ -62,12 +62,14 @@ def assert_workbench_has_no_environment_bar():
     assert not any(
         node.get("text") == "切换环境" or node.get("text", "").startswith("服务器 ·")
         for node in nodes
-    ), "The environment controls are visible outside the personal page"
+    ), "The environment controls are visible on the workbench"
 
 
 def environment_sheet():
-    tap("Personal")
-    tap("服务器 ·", partial=True)
+    command(
+        "shell", "am", "start", "-a", "io.github.xiiiblue.hivemobile.SWITCH_ENVIRONMENT",
+        "-n", f"{package}/io.github.xiiiblue.hivemobile.MainActivity",
+    )
     wait_for("切换环境")
 
 
@@ -86,8 +88,10 @@ add("Alpha", base + "/alpha")
 wait_for("Session none")
 assert_workbench_has_no_environment_bar()
 tap("Personal")
-wait_for("服务器 · Alpha")
+wait_for("Personal alpha")
+assert_workbench_has_no_environment_bar()
 tap("Chat")
+wait_for("Site alpha")
 assert_workbench_has_no_environment_bar()
 tap("Sign in alpha")
 wait_for("Session alpha")
@@ -127,4 +131,4 @@ tap("更换服务器")
 tap("Alpha")
 wait_for("Site gamma")
 assert_workbench_has_no_environment_bar()
-print("Passed: hidden workbench bar, personal route and sheet, connection recovery, session isolation and file download.")
+print("Passed: no controls on chat or personal, launcher shortcut and sheet, connection recovery, session isolation and file download.")

@@ -32,8 +32,12 @@ const server = createServer((request, response) => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
-  document.querySelector('#profile').onclick = () => history.pushState(null, '', '/' + site + '/m/me');
-  document.querySelector('#chat').onclick = () => history.pushState(null, '', '/' + site + '/m/');
+  const changePage = (path, title) => {
+    history.pushState(null, '', '/' + site + '/m/' + path);
+    document.querySelector('h1').textContent = title + ' ' + site;
+  };
+  document.querySelector('#profile').onclick = () => changePage('me', 'Personal');
+  document.querySelector('#chat').onclick = () => changePage('', 'Site');
   show();
 </script></body></html>`);
 });
