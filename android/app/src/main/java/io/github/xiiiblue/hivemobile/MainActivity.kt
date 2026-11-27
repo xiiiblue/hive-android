@@ -7,6 +7,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Insets
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
@@ -146,14 +147,19 @@ class MainActivity : ComponentActivity() {
                 })
             }
             setOnApplyWindowInsetsListener { view, insets ->
+                // The shell already reserves these areas. Keep dispatching updates so WebView can clear stale insets.
                 if (Build.VERSION.SDK_INT >= 30) {
-                    val margin = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                    val handledTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                    val margin = insets.getInsets(handledTypes)
                     view.setPadding(margin.left, margin.top, margin.right, margin.bottom)
+                    WindowInsets.Builder(insets).setInsets(handledTypes, Insets.NONE).build()
                 } else {
                     @Suppress("DEPRECATION")
-                    view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    run {
+                        view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                        insets.replaceSystemWindowInsets(0, 0, 0, 0).consumeDisplayCutout()
+                    }
                 }
-                insets
             }
         }
         setContentView(page)
