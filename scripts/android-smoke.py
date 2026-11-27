@@ -27,12 +27,14 @@ def screen():
     return ET.fromstring(command("shell", "cat", "/sdcard/hivemobile-smoke.xml"))
 
 
-def wait_for(text, index=0, partial=False):
+def wait_for(text, index=0, partial=False, view_class=None):
     start = time.monotonic()
     while time.monotonic() - start < 18:
         root = screen()
         matches = []
         for node in root.iter("node"):
+            if view_class is not None and node.get("class") != view_class:
+                continue
             labels = [node.get("text", ""), node.get("content-desc", "")]
             if any(text in label if partial else text == label for label in labels):
                 matches.append(node)
@@ -42,17 +44,17 @@ def wait_for(text, index=0, partial=False):
     raise AssertionError(f"{text!r} was missing. Visible text: {shown!r}")
 
 
-def tap(text, index=0, partial=False):
-    node = wait_for(text, index, partial)
+def tap(text, index=0, partial=False, view_class=None):
+    node = wait_for(text, index, partial, view_class)
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     command("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
 def add(name, address):
     tap("添加环境")
-    tap("环境名称")
+    tap("环境名称", view_class="android.widget.EditText")
     command("shell", "input", "text", name)
-    tap("https://hive.example.com/")
+    tap("工作台地址", view_class="android.widget.EditText")
     command("shell", "input", "text", address)
     tap("保存并连接")
 
@@ -76,6 +78,7 @@ def environment_sheet():
 def manage_environments():
     environment_sheet()
     tap("管理服务器")
+    wait_for("环境管理")
 
 
 def restart():
@@ -115,8 +118,9 @@ assert output, "The system file picker did not save the file"
 saved = subprocess.check_output([adb, "-s", args.serial, "exec-out", "cat", output.splitlines()[-1]])
 assert saved == b"HiveMobile sample\n"
 manage_environments()
-tap("编辑")
-tap(base + "/alpha/m/")
+tap("Alpha的更多操作")
+tap("编辑环境")
+tap("工作台地址", view_class="android.widget.EditText")
 command("shell", "input", "keyevent", "KEYCODE_MOVE_END")
 for _ in range(len(base + "/alpha/m/")):
     command("shell", "input", "keyevent", "KEYCODE_DEL")
@@ -131,4 +135,15 @@ tap("更换服务器")
 tap("Alpha")
 wait_for("Site gamma")
 assert_workbench_has_no_environment_bar()
-print("Passed: no controls on chat or personal, launcher shortcut and sheet, connection recovery, session isolation and file download.")
+manage_environments()
+tap("Unavailable的更多操作")
+tap("移除环境")
+wait_for("移除Unavailable？")
+tap("移除")
+wait_for("环境管理")
+assert not any(
+    node.get("text") == "Unavailable" for node in screen().iter("node")
+), "The removed environment is still listed"
+tap("返回工作台")
+wait_for("Site gamma")
+print("Passed: environment management, launcher shortcut, connection recovery, session isolation and file download.")

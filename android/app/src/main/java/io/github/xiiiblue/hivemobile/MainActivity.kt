@@ -1,22 +1,15 @@
 package io.github.xiiiblue.hivemobile
 
 import android.app.AlertDialog
-import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Insets
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
-import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -28,9 +21,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -48,6 +39,7 @@ private const val SwitchEnvironmentShortcut = "switch-environment"
 
 class MainActivity : ComponentActivity() {
     private lateinit var connections: Connections
+    private val environmentUi by lazy { EnvironmentUi(this) }
     private lateinit var page: LinearLayout
     private var web: WebView? = null
     private var upload: ValueCallback<Array<Uri>>? = null
@@ -168,62 +160,29 @@ class MainActivity : ComponentActivity() {
 
     private fun environmentList() {
         closeWeb()
-        frame("HiveMobile", connections.active?.let { "返回工作台" to { open(it) } })
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(20))
-            if (connections.entries.isEmpty()) {
-                addView(label("连接HiveOS", 26))
-                addView(label("添加团队提供的工作台地址。", 16).apply { setPadding(0, dp(8), 0, dp(14)) })
-            }
-            connections.entries.forEach { entry ->
-                addView(label(entry.name, 20).apply { setPadding(0, dp(11), 0, dp(4)) })
-                addView(label(entry.address, 14))
-                addView(LinearLayout(context).apply {
-                    addView(button("连接") { open(entry) })
-                    addView(button("编辑") { editor(entry) })
-                    addView(button("移除") { confirmRemoval(entry) })
-                })
-            }
-            addView(button("添加环境") { editor(null) })
-        }
-        page.addView(ScrollView(this).apply { addView(list) })
+        frame()
+        page.setBackgroundColor(environmentUi.backgroundColor)
+        page.addView(environmentUi.management(
+            entries = connections.entries,
+            currentId = connections.activeId,
+            onBack = connections.active?.let { entry -> { open(entry) } },
+            onAdd = { editor(null) },
+            onOpen = ::open,
+            onEdit = ::editor,
+            onRemove = ::confirmRemoval,
+        ), LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun editor(old: Environment?) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), 0, dp(20), 0)
-        }
-        val name = EditText(this).apply {
-            hint = "环境名称"
-            setSingleLine()
-            setText(old?.name.orEmpty())
-        }
-        val address = EditText(this).apply {
-            hint = "https://hive.example.com/"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine()
-            setText(old?.address.orEmpty())
-        }
-        val error = label("", 14)
-        container.addView(name)
-        container.addView(address)
-        container.addView(error)
-        val dialog = AlertDialog.Builder(this).setTitle(if (old == null) "添加环境" else "编辑环境")
-            .setView(container).setNegativeButton("取消", null).setPositiveButton("保存并连接", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                runCatching { connections.put(old, name.text.toString(), address.text.toString()) }
-                    .onSuccess { entry ->
-                        if (old != null && old.id != entry.id) retire(old.id)
-                        dialog.dismiss()
-                        open(entry)
-                    }
-                    .onFailure { error.text = it.message ?: "无法保存环境。" }
-            }
-        }
-        dialog.show()
+        environmentUi.editor(
+            old = old,
+            save = { name, address ->
+                runCatching { connections.put(old, name, address) }.onSuccess { entry ->
+                    if (old != null && old.id != entry.id) retire(old.id)
+                }
+            },
+            open = ::open,
+        )
     }
 
     private fun confirmRemoval(entry: Environment) {
@@ -312,44 +271,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun environmentSheet(current: Environment) {
-        val dialog = Dialog(this)
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(20))
-            background = GradientDrawable().apply {
-                setColor(surface)
-                val radius = dp(24).toFloat()
-                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            }
-            addView(label("切换环境", 20).apply {
-                setPadding(0, dp(3), 0, dp(12))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            })
-            val choices = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                connections.entries.forEach { entry ->
-                    val title = if (entry.id == current.id) "${entry.name} · 当前" else entry.name
-                    addView(quietButton(title) {
-                        dialog.dismiss()
-                        if (entry.id != current.id) open(entry)
-                    }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                        bottomMargin = dp(5)
-                    })
-                }
-            }
-            addView(ScrollView(context).apply { addView(choices) }, LinearLayout.LayoutParams(-1, dp((connections.entries.size * 53).coerceAtMost(212))))
-            addView(button("管理服务器") {
-                dialog.dismiss()
-                environmentList()
-            })
-        }
-        dialog.setContentView(sheet)
-        dialog.show()
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(-1, -2)
-            setGravity(Gravity.BOTTOM)
-        }
+        environmentUi.switcher(connections.entries, current, ::open, ::environmentList)
     }
 
     private fun installDownloads(view: WebView, entry: Environment) {
@@ -411,23 +333,5 @@ class MainActivity : ComponentActivity() {
 
     private fun label(value: String, size: Int) = TextView(this).apply { text = value; textSize = size.toFloat(); setTextColor(inkColor) }
     private fun button(value: String, action: () -> Unit) = Button(this).apply { text = value; isAllCaps = false; setOnClickListener { action() } }
-    private fun quietButton(title: String, action: () -> Unit) = Button(this).apply {
-        text = title
-        textSize = 13f
-        isAllCaps = false
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        setTextColor(inkColor)
-        minHeight = dp(48)
-        minimumHeight = dp(48)
-        setPadding(dp(16), 0, dp(16), 0)
-        stateListAnimator = null
-        val shape = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat()
-            setColor(Color.rgb(232, 237, 231))
-        }
-        background = RippleDrawable(ColorStateList.valueOf(Color.argb(30, 24, 38, 31)), shape, null)
-        setOnClickListener { action() }
-    }
     private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
 }
