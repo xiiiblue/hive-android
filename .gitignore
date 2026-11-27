@@ -1,11 +1,9 @@
 .DS_Store
-*.xcuserstate
-xcuserdata/
 .env
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/**/build/
 dist/
 *.jks
 *.keystore
-*.mobileprovision
