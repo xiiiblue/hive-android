@@ -1,5 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.BaiduMap" />
+        <package android:name="com.tencent.map" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
     <application android:allowBackup="false" android:label="HiveMobile"
         android:icon="@drawable/hive_icon" android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@style/AppTheme" android:usesCleartextTraffic="false">

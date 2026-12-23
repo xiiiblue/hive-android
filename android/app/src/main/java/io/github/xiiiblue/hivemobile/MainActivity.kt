@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
         view.settings.allowContentAccess = false
         view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         installDownloads(view, entry)
+        installNavigation(view, entry)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
@@ -294,6 +295,39 @@ class MainActivity : ComponentActivity() {
                 }
         }
         val script = assets.open("download.js").bufferedReader().use { it.readText() }
+        val path = JSONObject.quote(entry.mobilePath)
+        WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
+    }
+
+    private fun installNavigation(view: WebView, entry: Environment) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val origin = setOf(entry.origin)
+        WebViewCompat.addWebMessageListener(view, "hiveNavigation", origin) { sender, message, _, mainFrame, reply ->
+            val current = sender.url?.let { runCatching { URI(it) }.getOrNull() }
+            val parsed = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull()
+            val id = parsed?.optString("id", "") ?: ""
+            if (!mainFrame || sender != web || current == null || !current.rawPath.startsWith(entry.mobilePath)
+                || "${current.scheme}://${current.rawAuthority}" != entry.origin || parsed == null || id.isEmpty()) {
+                reply.postMessage(JSONObject().put("id", id).put("ok", false).put("error", "MAP_NAVIGATION_UNAUTHORIZED").toString())
+                return@addWebMessageListener
+            }
+            when (parsed.optString("action", "")) {
+                "available" -> {
+                    val apps = MapNavigation.availableApps(this)
+                    reply.postMessage(JSONObject().put("id", id).put("ok", true).put("result", apps).toString())
+                }
+                "open" -> {
+                    val payload = parsed.optJSONObject("payload")
+                    val opened = MapNavigation.open(this, payload)
+                    reply.postMessage(JSONObject().put("id", id).put("ok", true).put("result", opened).toString())
+                }
+                else -> {
+                    reply.postMessage(JSONObject().put("id", id).put("ok", false).put("error", "MAP_NAVIGATION_INVALID_ACTION").toString())
+                }
+            }
+        }
+        val script = assets.open("navigation.js").bufferedReader().use { it.readText() }
         val path = JSONObject.quote(entry.mobilePath)
         WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
     }
