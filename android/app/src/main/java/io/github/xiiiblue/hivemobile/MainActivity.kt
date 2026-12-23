@@ -28,6 +28,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
@@ -106,15 +107,34 @@ class MainActivity : ComponentActivity() {
         if (profilesAvailable()) deleteRetiredProfiles()
     }
 
+    private var pendingBack: WebView? = null
+
     private fun back() {
         val current = web
-        if (current?.canGoBack() == true) current.goBack()
-        else if (current != null) environmentList()
-        else if (connections.active != null) open(checkNotNull(connections.active))
-        else finish()
+        if (current == null) {
+            connections.active?.let(::open) ?: finish()
+            return
+        }
+        fun fallback() {
+            if (current.canGoBack()) current.goBack() else environmentList()
+        }
+        val address = current.url
+        if (connections.active?.allowsMobilePage(address) != true || !current.isShown) {
+            fallback()
+            return
+        }
+        if (pendingBack === current) return
+        pendingBack = current
+        // 网页优先关闭选择器、抽屉或恢复来源面板。没有页面处理时再使用原生历史。
+        current.evaluateJavascript("window.dispatchEvent(new Event('hive-app-back', {cancelable:true}))") { result ->
+            if (pendingBack !== current) return@evaluateJavascript
+            pendingBack = null
+            if (web === current && !isDestroyed && !isFinishing && current.url == address && result != "false") fallback()
+        }
     }
 
     private fun closeWeb() {
+        pendingBack = null
         transfer.cancel()
         upload?.onReceiveValue(null)
         upload = null
@@ -303,12 +323,13 @@ class MainActivity : ComponentActivity() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val origin = setOf(entry.origin)
-        WebViewCompat.addWebMessageListener(view, "hiveNavigation", origin) { sender, message, _, mainFrame, reply ->
-            val current = sender.url?.let { runCatching { URI(it) }.getOrNull() }
+        WebViewCompat.addWebMessageListener(view, "hiveNavigation", origin) { sender, message, source, mainFrame, reply ->
+            if (!mainFrame || sender !== web || isDestroyed || isFinishing || !sender.isShown ||
+                !entry.allowsMobilePage(sender.url) || "${source.scheme}://${source.encodedAuthority}" != entry.origin ||
+                message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
             val parsed = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull()
-            val id = parsed?.optString("id", "") ?: ""
-            if (!mainFrame || sender != web || current == null || !current.rawPath.startsWith(entry.mobilePath)
-                || "${current.scheme}://${current.rawAuthority}" != entry.origin || parsed == null || id.isEmpty()) {
+            val id = parsed?.opt("id") as? String ?: ""
+            if (parsed == null || id.isEmpty() || id.length > 32) {
                 reply.postMessage(JSONObject().put("id", id).put("ok", false).put("error", "MAP_NAVIGATION_UNAUTHORIZED").toString())
                 return@addWebMessageListener
             }
@@ -319,7 +340,7 @@ class MainActivity : ComponentActivity() {
                 }
                 "open" -> {
                     val payload = parsed.optJSONObject("payload")
-                    val opened = MapNavigation.open(this, payload)
+                    val opened = hasWindowFocus() && MapNavigation.open(this, payload)
                     reply.postMessage(JSONObject().put("id", id).put("ok", true).put("result", opened).toString())
                 }
                 else -> {

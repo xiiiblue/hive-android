@@ -11,6 +11,12 @@ internal data class Environment(val id: String, val name: String, val address: S
     val uri: URI get() = URI(address)
     val origin: String get() = "${uri.scheme}://${uri.rawAuthority}"
     val mobilePath: String get() = uri.rawPath
+
+    fun allowsMobilePage(address: String?): Boolean {
+        val current = address?.let { runCatching { URI(it).normalize() }.getOrNull() } ?: return false
+        return Addresses.allowed(current) && current.scheme == uri.scheme && current.rawAuthority == uri.rawAuthority &&
+            mobilePath.endsWith("/m/") && current.rawPath.startsWith(mobilePath)
+    }
 }
 
 internal object Addresses {
