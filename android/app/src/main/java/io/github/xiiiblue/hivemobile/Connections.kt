@@ -20,18 +20,34 @@ internal data class Environment(val id: String, val name: String, val address: S
 }
 
 internal object Addresses {
+    private fun isPrivateDebugHost(host: String): Boolean {
+        if (host in setOf("localhost", "127.0.0.1") || host.endsWith(".local") || host.endsWith(".internal")) {
+            return true
+        }
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { part ->
+            if (part.isEmpty() || (part.length > 1 && part.startsWith('0'))) return false
+            part.toIntOrNull()?.takeIf { it in 0..255 } ?: return false
+        }
+        val a = octets[0]
+        val b = octets[1]
+        return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
+    }
+
     fun allowed(uri: URI): Boolean {
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
         val host = uri.host?.lowercase(Locale.ROOT)
         if (host == null || uri.rawUserInfo != null || uri.port > 65535 || uri.port == 0) return false
-        return scheme == "https" || (BuildConfig.DEBUG && scheme == "http" && host in setOf("localhost", "127.0.0.1"))
+        return scheme == "https" || (BuildConfig.DEBUG && scheme == "http" && isPrivateDebugHost(host))
     }
 
     fun mobile(input: String): String {
         val value = input.trim()
         val parsed = runCatching { URI(if ("://" in value) value else "https://$value") }.getOrNull()
         require(parsed != null && allowed(parsed) && parsed.rawQuery == null && parsed.rawFragment == null) {
-            "请输入有效的HiveOS工作台HTTPS地址。"
+            if (BuildConfig.DEBUG) "请输入有效的HiveOS工作台地址（调试版支持局域网HTTP）。"
+            else "请输入有效的HiveOS工作台HTTPS地址。"
         }
         val scheme = parsed.scheme.lowercase(Locale.ROOT)
         val host = parsed.host.lowercase(Locale.ROOT)

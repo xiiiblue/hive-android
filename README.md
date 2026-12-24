@@ -42,7 +42,7 @@ HiveMobile是HiveOS工作台的开源Android客户端。首次打开时填入团
 TMPDIR=/tmp ./android/gradlew -p android :app:assembleDebug :app:lintDebug
 ```
 
-调试APK位于`android/app/build/outputs/apk/debug/app-debug.apk`，应用标识为`io.github.xiiiblue.hivemobile.qa`。调试版允许通过`localhost`或`127.0.0.1`访问本地联调服务。
+调试APK位于`android/app/build/outputs/apk/debug/app-debug.apk`，应用标识为`io.github.xiiiblue.hivemobile.qa`。调试版允许通过`localhost`、`127.0.0.1`或局域网HTTP访问联调服务。
 
 使用`:app:assembleRelease :app:lintRelease`可构建和检查发布版本。产物为`android/app/build/outputs/apk/release/app-release-unsigned.apk`，签名后才能安装。GitHub发布包使用应用标识`io.github.xiiiblue.hivemobile`。
 
