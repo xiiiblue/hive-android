@@ -3,7 +3,10 @@
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:colorAccent">#33594A</item>
-        <item name="android:windowBackground">#F7F8F5</item>
+        <item name="android:windowBackground">#F5F5F7</item>
     </style>
 </resources>

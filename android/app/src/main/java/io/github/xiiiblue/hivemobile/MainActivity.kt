@@ -26,7 +26,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -48,7 +51,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var transfer: DocumentTransfer
     private val backups get() = getSharedPreferences("retired-profiles", MODE_PRIVATE)
     private val inkColor = Color.rgb(24, 38, 31)
-    private val surface = Color.rgb(247, 248, 245)
+    private val surface = Color.rgb(245, 245, 247)
+    private var webSafeTopDp = 0
+    private var webSafeBottomDp = 0
 
     private val pickUpload = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         upload?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
@@ -59,6 +64,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(state: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         super.onCreate(state)
         connections = Connections(this)
         transfer = DocumentTransfer(cacheDir, ::saveDocument)
@@ -146,7 +158,23 @@ class MainActivity : ComponentActivity() {
         web = null
     }
 
-    private fun frame(title: String? = null, action: Pair<String, () -> Unit>? = null) {
+    private fun applySystemBarStyle(dark: Boolean, background: Int) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+        if (::page.isInitialized) page.setBackgroundColor(background)
+        web?.setBackgroundColor(background)
+    }
+
+    private fun syncWebSafeArea(target: WebView? = web) {
+        val current = target ?: return
+        current.evaluateJavascript(
+            "(function(){var r=document.documentElement;if(r){r.style.setProperty('--hive-app-safe-top','${webSafeTopDp}px');r.style.setProperty('--hive-app-safe-bottom','${webSafeBottomDp}px');}})()",
+            null,
+        )
+    }
+
+    private fun frame(title: String? = null, action: Pair<String, () -> Unit>? = null, edgeToEdgeWeb: Boolean = false) {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(surface)
@@ -159,22 +187,45 @@ class MainActivity : ComponentActivity() {
                 })
             }
             setOnApplyWindowInsetsListener { view, insets ->
-                // The shell already reserves these areas. Keep dispatching updates so WebView can clear stale insets.
+                val density = resources.displayMetrics.density.coerceAtLeast(1f)
                 if (Build.VERSION.SDK_INT >= 30) {
+                    val sysBars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    val ime = insets.getInsets(WindowInsets.Type.ime())
+                    if (edgeToEdgeWeb) {
+                        val keyboardOpen = ime.bottom > sysBars.bottom
+                        webSafeTopDp = Math.round(sysBars.top / density)
+                        webSafeBottomDp = if (keyboardOpen) 0 else Math.round(sysBars.bottom / density)
+                        view.setPadding(sysBars.left, 0, sysBars.right, if (keyboardOpen) ime.bottom else 0)
+                        syncWebSafeArea()
+                    } else {
+                        val margin = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                        view.setPadding(margin.left, margin.top, margin.right, margin.bottom)
+                    }
                     val handledTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-                    val margin = insets.getInsets(handledTypes)
-                    view.setPadding(margin.left, margin.top, margin.right, margin.bottom)
                     WindowInsets.Builder(insets).setInsets(handledTypes, Insets.NONE).build()
                 } else {
                     @Suppress("DEPRECATION")
                     run {
-                        view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                        val top = insets.systemWindowInsetTop
+                        val bottom = insets.systemWindowInsetBottom
+                        val left = insets.systemWindowInsetLeft
+                        val right = insets.systemWindowInsetRight
+                        if (edgeToEdgeWeb) {
+                            val keyboardOpen = bottom > dp(100)
+                            webSafeTopDp = Math.round(top / density)
+                            webSafeBottomDp = if (keyboardOpen) 0 else Math.round(bottom / density)
+                            view.setPadding(left, 0, right, if (keyboardOpen) bottom else 0)
+                            syncWebSafeArea()
+                        } else {
+                            view.setPadding(left, top, right, bottom)
+                        }
                         insets.replaceSystemWindowInsets(0, 0, 0, 0).consumeDisplayCutout()
                     }
                 }
             }
         }
         setContentView(page)
+        if (!edgeToEdgeWeb) applySystemBarStyle(dark = false, background = environmentUi.backgroundColor)
         page.requestApplyInsets()
     }
 
@@ -224,8 +275,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         connections.choose(entry.id)
-        frame()
+        frame(edgeToEdgeWeb = true)
         val view = WebView(this)
+        view.setBackgroundColor(surface)
         val status = label("", 17).apply { gravity = Gravity.CENTER }
         val failure = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -258,6 +310,7 @@ class MainActivity : ComponentActivity() {
         view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         installDownloads(view, entry)
         installNavigation(view, entry)
+        installChromeBridge(view, entry)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
@@ -265,12 +318,22 @@ class MainActivity : ComponentActivity() {
                 return uri == null || !Addresses.allowed(uri)
             }
 
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (view === web) syncWebSafeArea(view)
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) showFailure("无法连接工作台")
+                if (request.isForMainFrame) {
+                    applySystemBarStyle(dark = false, background = surface)
+                    showFailure("无法连接工作台")
+                }
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) showFailure("工作台返回HTTP ${response.statusCode}")
+                if (request.isForMainFrame) {
+                    applySystemBarStyle(dark = false, background = surface)
+                    showFailure("工作台返回HTTP ${response.statusCode}")
+                }
             }
         }
         view.webChromeClient = object : WebChromeClient() {
@@ -349,6 +412,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         val script = assets.open("navigation.js").bufferedReader().use { it.readText() }
+        val path = JSONObject.quote(entry.mobilePath)
+        WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
+    }
+
+    private fun installChromeBridge(view: WebView, entry: Environment) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val origin = setOf(entry.origin)
+        WebViewCompat.addWebMessageListener(view, "hiveChrome", origin) { sender, message, source, mainFrame, _ ->
+            if (!mainFrame || sender !== web || isDestroyed || isFinishing ||
+                "${source.scheme}://${source.encodedAuthority}" != entry.origin ||
+                message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+            val parsed = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+            val dark = parsed.optBoolean("dark", false)
+            val colorText = parsed.optString("color", "")
+            val parsedColor = runCatching { Color.parseColor(colorText) }.getOrElse { if (dark) 0xff0d0e11.toInt() else surface }
+            runOnUiThread {
+                if (sender === web && !isDestroyed && !isFinishing) {
+                    applySystemBarStyle(dark = dark, background = parsedColor)
+                }
+            }
+        }
+        val script = assets.open("chrome.js").bufferedReader().use { it.readText() }
         val path = JSONObject.quote(entry.mobilePath)
         WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
     }
