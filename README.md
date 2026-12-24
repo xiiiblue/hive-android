@@ -4,7 +4,7 @@ HiveMobile是HiveOS工作台的开源Android客户端。首次打开时填入团
 
 ## 下载Android版
 
-前往[Android 0.1.2发布页](https://github.com/xiiiblue/hive-android/releases/tag/android-v0.1.2)，下载`HiveMobile-v0.1.2-android.apk`并打开安装。如果Android提示需要授权，请按系统提示为打开APK的浏览器或文件管理器允许安装。发布页另外提供`SHA256SUMS.txt`用于校验文件。
+前往[Android 0.1.3发布页](https://github.com/xiiiblue/hive-android/releases/tag/android-v0.1.3)，下载`HiveMobile-v0.1.3-android.apk`并打开安装。如果Android提示需要授权，请按系统提示为打开APK的浏览器或文件管理器允许安装。发布页另外提供`SHA256SUMS.txt`用于校验文件。
 
 - 系统需要Android 9或更新版本，并使用支持多档案的系统WebView。如果App提示更新WebView，请更新Android System WebView后重试。
 - HiveOS工作台须启用移动端页面。手机需要能访问服务器；支持HTTP与HTTPS地址，使用HTTPS时服务器证书须受手机系统信任。
