@@ -7,13 +7,13 @@ HiveMobile是HiveOS工作台的开源Android客户端。首次打开时填入团
 前往[Android 0.1.1发布页](https://github.com/xiiiblue/hive-android/releases/tag/android-v0.1.1)，下载`HiveMobile-v0.1.1-android.apk`并打开安装。如果Android提示需要授权，请按系统提示为打开APK的浏览器或文件管理器允许安装。发布页另外提供`SHA256SUMS.txt`用于校验文件。
 
 - 系统需要Android 9或更新版本，并使用支持多档案的系统WebView。如果App提示更新WebView，请更新Android System WebView后重试。
-- HiveOS工作台须启用移动端页面。手机需要能访问服务器，且服务器的HTTPS证书须受手机系统信任。
+- HiveOS工作台须启用移动端页面。手机需要能访问服务器；支持HTTP与HTTPS地址，使用HTTPS时服务器证书须受手机系统信任。
 - iOS开发在独立的[HiveMobile iOS仓库](https://github.com/xiiiblue/hive-ios)进行。
 
 ## 首次连接
 
 1. 打开HiveMobile，点击「添加环境」。
-2. 给环境起个名字，再填团队提供的HTTPS地址，例如`https://hive.example.com/`。如果工作台部署在子目录，填入完整前缀，例如`https://hive.example.com/workspace/`。App会打开对应的`/m/`页面，也可以直接填写移动端地址。
+2. 给环境起个名字，再填团队提供的HTTP或HTTPS地址，例如`https://hive.example.com/`或`http://10.10.51.8/`。如果工作台部署在子目录，填入完整前缀，例如`https://hive.example.com/workspace/`。App会打开对应的`/m/`页面，也可以直接填写移动端地址。
 3. 点击「保存并连接」，在打开的HiveOS工作台上登录。
 
 ## 切换和管理环境
@@ -42,7 +42,7 @@ HiveMobile是HiveOS工作台的开源Android客户端。首次打开时填入团
 TMPDIR=/tmp ./android/gradlew -p android :app:assembleDebug :app:lintDebug
 ```
 
-调试APK位于`android/app/build/outputs/apk/debug/app-debug.apk`，应用标识为`io.github.xiiiblue.hivemobile.qa`。调试版允许通过`localhost`、`127.0.0.1`或局域网HTTP访问联调服务。
+调试APK位于`android/app/build/outputs/apk/debug/app-debug.apk`，应用标识为`io.github.xiiiblue.hivemobile.qa`。调试版与正式版均支持HTTP与HTTPS工作台地址。
 
 使用`:app:assembleRelease :app:lintRelease`可构建和检查发布版本。产物为`android/app/build/outputs/apk/release/app-release-unsigned.apk`，签名后才能安装。GitHub发布包使用应用标识`io.github.xiiiblue.hivemobile`。
 

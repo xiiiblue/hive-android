@@ -11,7 +11,7 @@
     </queries>
     <application android:allowBackup="false" android:label="HiveMobile"
         android:icon="@drawable/hive_icon" android:dataExtractionRules="@xml/data_extraction_rules"
-        android:theme="@style/AppTheme" android:usesCleartextTraffic="false">
+        android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
