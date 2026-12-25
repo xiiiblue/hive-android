@@ -1,9 +1,12 @@
 package io.github.xiiiblue.hivemobile
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Insets
 import android.graphics.drawable.Icon
@@ -14,6 +17,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -31,6 +35,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -55,6 +60,18 @@ class MainActivity : ComponentActivity() {
     private val surface = Color.rgb(245, 245, 247)
     private var webSafeTopDp = 0
     private var webSafeBottomDp = 0
+    private val voiceRecorder = VoiceRecorder()
+    private var voiceReply: JavaScriptReplyProxy? = null
+    private var voiceReplyWeb: WebView? = null
+    private var pendingVoiceStart: PendingVoiceStart? = null
+    private var pendingWebAudioPermission: PermissionRequest? = null
+
+    private data class PendingVoiceStart(
+        val id: String,
+        val maxDurationSeconds: Int,
+        val sender: WebView,
+        val reply: JavaScriptReplyProxy,
+    )
 
     private val pickUpload = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         upload?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
@@ -62,6 +79,28 @@ class MainActivity : ComponentActivity() {
     }
     private val pickDestination = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         finishSave(result.resultCode, result.data?.data)
+    }
+    private val requestMicPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val webRequest = pendingWebAudioPermission
+        pendingWebAudioPermission = null
+        if (webRequest != null) {
+            if (granted && !isDestroyed && !isFinishing) {
+                webRequest.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            } else {
+                webRequest.deny()
+            }
+        }
+        val startRequest = pendingVoiceStart
+        pendingVoiceStart = null
+        if (startRequest != null) {
+            if (!granted) {
+                replyVoiceError(startRequest.reply, startRequest.id, "VOICE_PERMISSION_DENIED")
+            } else if (startRequest.sender !== web || isDestroyed || isFinishing || !startRequest.sender.isShown) {
+                replyVoiceError(startRequest.reply, startRequest.id, "VOICE_INTERRUPTED")
+            } else {
+                beginVoiceCapture(startRequest.id, startRequest.maxDurationSeconds, startRequest.sender, startRequest.reply)
+            }
+        }
     }
 
     override fun onCreate(state: Bundle?) {
@@ -148,6 +187,9 @@ class MainActivity : ComponentActivity() {
 
     private fun closeWeb() {
         pendingBack = null
+        cancelVoiceSession(notifyPage = false)
+        pendingWebAudioPermission?.deny()
+        pendingWebAudioPermission = null
         transfer.cancel()
         upload?.onReceiveValue(null)
         upload = null
@@ -313,11 +355,16 @@ class MainActivity : ComponentActivity() {
         installNavigation(view, entry)
         installChromeBridge(view, entry)
         installHapticsBridge(view, entry)
+        installVoiceBridge(view, entry)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
                 val uri = runCatching { URI(request.url.toString()) }.getOrNull()
                 return uri == null || !Addresses.allowed(uri)
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (view === web) cancelVoiceSession(notifyPage = false)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -339,6 +386,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         view.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                val originText = request.origin?.let { "${it.scheme}://${it.encodedAuthority}" }
+                if (!wantsAudio || originText != entry.origin || isDestroyed || isFinishing) {
+                    request.deny()
+                    return
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    pendingWebAudioPermission?.deny()
+                    pendingWebAudioPermission = request
+                    requestMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
             override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 upload?.onReceiveValue(null)
                 upload = filePathCallback
@@ -462,6 +525,171 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun replyVoiceOk(reply: JavaScriptReplyProxy, id: String, result: Any) {
+        val payload = JSONObject().put("type", "response").put("id", id).put("ok", true).put("result", result).toString()
+        runOnUiThread {
+            if (!isDestroyed && !isFinishing) runCatching { reply.postMessage(payload) }
+        }
+    }
+
+    private fun replyVoiceError(reply: JavaScriptReplyProxy, id: String, code: String) {
+        val payload = JSONObject().put("type", "response").put("id", id).put("ok", false).put("error", code).toString()
+        runOnUiThread {
+            if (!isDestroyed && !isFinishing) runCatching { reply.postMessage(payload) }
+        }
+    }
+
+    private fun emitVoiceEvent(
+        sender: WebView,
+        reply: JavaScriptReplyProxy,
+        event: String,
+        payload: JSONObject,
+        clearAfter: Boolean = false,
+    ) {
+        val message = JSONObject().put("type", "event").put("event", event).put("payload", payload).toString()
+        runOnUiThread {
+            if (sender === web && voiceReply === reply && !isDestroyed && !isFinishing) {
+                runCatching { reply.postMessage(message) }
+            }
+            if (clearAfter && voiceReply === reply) {
+                voiceReply = null
+                voiceReplyWeb = null
+            }
+        }
+    }
+
+    private fun cancelVoiceSession(notifyPage: Boolean, cancelPendingPermission: Boolean = true) {
+        if (cancelPendingPermission) {
+            val pending = pendingVoiceStart
+            pendingVoiceStart = null
+            if (pending != null) {
+                replyVoiceError(pending.reply, pending.id, "VOICE_INTERRUPTED")
+            }
+        }
+        val wasRecording = voiceRecorder.cancel()
+        val activeReply = voiceReply
+        val activeSender = voiceReplyWeb
+        voiceReply = null
+        voiceReplyWeb = null
+        if (notifyPage && wasRecording && activeReply != null && activeSender != null) {
+            val message = JSONObject()
+                .put("type", "event")
+                .put("event", "error")
+                .put("payload", JSONObject().put("code", "VOICE_INTERRUPTED"))
+                .toString()
+            runOnUiThread {
+                if (activeSender === web && !isDestroyed && !isFinishing) {
+                    runCatching { activeReply.postMessage(message) }
+                }
+            }
+        }
+    }
+
+    private fun beginVoiceCapture(id: String, maxDurationSeconds: Int, sender: WebView, reply: JavaScriptReplyProxy) {
+        voiceReply = reply
+        voiceReplyWeb = sender
+        val started = voiceRecorder.start(
+            maxDurationSeconds = maxDurationSeconds,
+            onLevel = { level ->
+                emitVoiceEvent(sender, reply, "level", JSONObject().put("level", level.toDouble()))
+            },
+            onAutoStop = { result ->
+                val payload = JSONObject()
+                    .put("wavBase64", result.wavBase64)
+                    .put("durationMs", result.durationMs)
+                    .put("mimeType", "audio/wav")
+                emitVoiceEvent(sender, reply, "autoStop", payload, clearAfter = true)
+            },
+            onError = { code ->
+                emitVoiceEvent(sender, reply, "error", JSONObject().put("code", code), clearAfter = true)
+            },
+        )
+        started.onSuccess { clampedDuration ->
+            replyVoiceOk(
+                reply,
+                id,
+                JSONObject()
+                    .put("sampleRate", VoiceAudioFormat.SAMPLE_RATE)
+                    .put("maxDurationSeconds", clampedDuration),
+            )
+        }.onFailure { error ->
+            if (voiceReply === reply) {
+                voiceReply = null
+                voiceReplyWeb = null
+            }
+            replyVoiceError(reply, id, error.message ?: "VOICE_START_FAILED")
+        }
+    }
+
+    private fun installVoiceBridge(view: WebView, entry: Environment) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val origin = setOf(entry.origin)
+        WebViewCompat.addWebMessageListener(view, "hiveVoice", origin) { sender, message, source, mainFrame, reply ->
+            if (!mainFrame || sender !== web || isDestroyed || isFinishing || !sender.isShown ||
+                !entry.allowsMobilePage(sender.url) || "${source.scheme}://${source.encodedAuthority}" != entry.origin ||
+                message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+            val parsed = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull()
+            val id = parsed?.opt("id") as? String ?: ""
+            if (parsed == null || id.isEmpty() || id.length > 32) {
+                replyVoiceError(reply, id, "VOICE_UNAUTHORIZED")
+                return@addWebMessageListener
+            }
+            when (parsed.optString("action", "")) {
+                "start" -> {
+                    if (!hasWindowFocus()) {
+                        replyVoiceError(reply, id, "VOICE_UNAUTHORIZED")
+                        return@addWebMessageListener
+                    }
+                    if (voiceRecorder.isRecording || pendingVoiceStart != null) {
+                        replyVoiceError(reply, id, "VOICE_BUSY")
+                        return@addWebMessageListener
+                    }
+                    val maxSeconds = parsed.optJSONObject("payload")?.optInt("maxDurationSeconds", 60) ?: 60
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        beginVoiceCapture(id, maxSeconds, sender, reply)
+                    } else {
+                        pendingVoiceStart = PendingVoiceStart(id, maxSeconds, sender, reply)
+                        requestMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+                "stop" -> {
+                    voiceRecorder.stop { result ->
+                        runOnUiThread {
+                            voiceReply = null
+                            voiceReplyWeb = null
+                        }
+                        result.onSuccess { captured ->
+                            replyVoiceOk(
+                                reply,
+                                id,
+                                JSONObject()
+                                    .put("wavBase64", captured.wavBase64)
+                                    .put("durationMs", captured.durationMs)
+                                    .put("mimeType", "audio/wav"),
+                            )
+                        }.onFailure { error ->
+                            replyVoiceError(reply, id, error.message ?: "VOICE_START_FAILED")
+                        }
+                    }
+                }
+                "cancel" -> {
+                    cancelVoiceSession(notifyPage = false)
+                    replyVoiceOk(reply, id, true)
+                }
+                else -> replyVoiceError(reply, id, "VOICE_INVALID_ACTION")
+            }
+        }
+        val script = assets.open("voice.js").bufferedReader().use { it.readText() }
+        val path = JSONObject.quote(entry.mobilePath)
+        WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
+    }
+
+    override fun onStop() {
+        cancelVoiceSession(notifyPage = true, cancelPendingPermission = false)
+        super.onStop()
     }
 
     private fun saveDocument(file: File, name: String, mime: String) {
