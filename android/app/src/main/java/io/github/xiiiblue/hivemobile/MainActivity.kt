@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.ValueCallback
@@ -311,6 +312,7 @@ class MainActivity : ComponentActivity() {
         installDownloads(view, entry)
         installNavigation(view, entry)
         installChromeBridge(view, entry)
+        installHapticsBridge(view, entry)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
@@ -437,6 +439,29 @@ class MainActivity : ComponentActivity() {
         val script = assets.open("chrome.js").bufferedReader().use { it.readText() }
         val path = JSONObject.quote(entry.mobilePath)
         WebViewCompat.addDocumentStartJavaScript(view, "if (self === top && location.pathname.startsWith($path)) { $script }", origin)
+    }
+
+    private fun installHapticsBridge(view: WebView, entry: Environment) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        val origin = setOf(entry.origin)
+        WebViewCompat.addWebMessageListener(view, "hiveHaptic", origin) { sender, message, source, mainFrame, _ ->
+            if (!mainFrame || sender !== web || isDestroyed || isFinishing || !sender.isShown ||
+                !entry.allowsMobilePage(sender.url) || "${source.scheme}://${source.encodedAuthority}" != entry.origin ||
+                message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+            val style = message.data?.trim().orEmpty()
+            val constant = when (style) {
+                "selection" -> HapticFeedbackConstants.CLOCK_TICK
+                "light" -> HapticFeedbackConstants.KEYBOARD_TAP
+                "medium" -> HapticFeedbackConstants.CONTEXT_CLICK
+                "warning" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                else -> return@addWebMessageListener
+            }
+            runOnUiThread {
+                if (sender === web && !isDestroyed && !isFinishing && sender.isShown) {
+                    sender.performHapticFeedback(constant)
+                }
+            }
+        }
     }
 
     private fun saveDocument(file: File, name: String, mime: String) {

@@ -1,4 +1,21 @@
 (() => {
+  if (typeof window.HiveNativeHaptic === 'undefined') {
+    Object.defineProperty(window, 'HiveNativeHaptic', {
+      value: Object.freeze({
+        impact(style) {
+          if (typeof style !== 'string' || !window.hiveHaptic) return;
+          try {
+            window.hiveHaptic.postMessage(style);
+          } catch {
+            /* 页面切换时忽略旧消息 */
+          }
+        },
+      }),
+      configurable: false,
+      writable: false,
+    });
+  }
+
   const STYLE_ID = 'hive-android-edge-style';
   function ensureStyle() {
     if (document.getElementById(STYLE_ID) || !document.head) return;
